@@ -1,98 +1,200 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import React, { useEffect, useState, useRef } from 'react';
+import {
+  View,
+  StyleSheet,
+  TouchableOpacity,
+  Alert,
+  useColorScheme,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import MapView, { PROVIDER_GOOGLE, Region } from 'react-native-maps';
+import * as Location from 'expo-location';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { SearchBar } from '@/components/map/search-bar';
+import { LocationMarker } from '@/components/map/location-marker';
+import { RadiusCircle } from '@/components/map/radius-circle';
+import { useLocationStore } from '@/src/stores/location.store';
+import { useTrackingStore } from '@/src/stores/tracking.store';
+import { DEFAULT_MAP_REGION } from '@/src/config/constants';
+import { Coordinates } from '@/src/types';
 
-export default function HomeScreen() {
+export default function MapScreen() {
+  const router = useRouter();
+  const colorScheme = useColorScheme();
+  const mapRef = useRef<MapView>(null);
+  const { locations } = useLocationStore();
+  const { setPosition } = useTrackingStore();
+  const [region, setRegion] = useState<Region>(DEFAULT_MAP_REGION);
+  const [userLocation, setUserLocation] = useState<Coordinates | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert(
+          'Permission Required',
+          'Location permission is needed to show your position on the map.',
+        );
+        return;
+      }
+
+      const location = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
+      const coords = {
+        latitude: location.coords.latitude,
+        longitude: location.coords.longitude,
+      };
+      setUserLocation(coords);
+      setPosition(coords);
+      setRegion({
+        ...coords,
+        latitudeDelta: 0.01,
+        longitudeDelta: 0.01,
+      });
+    })();
+  }, []);
+
+  const handleMapLongPress = (e: any) => {
+    const { latitude, longitude } = e.nativeEvent.coordinate;
+    router.push({
+      pathname: '/location/add',
+      params: { lat: latitude.toString(), lng: longitude.toString() },
+    });
+  };
+
+  const handleLocationSearch = (result: {
+    coordinates: Coordinates;
+    address: string;
+    name: string;
+  }) => {
+    const newRegion = {
+      ...result.coordinates,
+      latitudeDelta: 0.01,
+      longitudeDelta: 0.01,
+    };
+    setRegion(newRegion);
+    mapRef.current?.animateToRegion(newRegion, 500);
+  };
+
+  const goToCurrentLocation = async () => {
+    if (userLocation) {
+      const newRegion = {
+        ...userLocation,
+        latitudeDelta: 0.01,
+        longitudeDelta: 0.01,
+      };
+      mapRef.current?.animateToRegion(newRegion, 500);
+    }
+  };
+
+  const isDark = colorScheme === 'dark';
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
+    <View style={styles.container}>
+      <MapView
+        ref={mapRef}
+        style={styles.map}
+        provider={PROVIDER_GOOGLE}
+        region={region}
+        onRegionChangeComplete={setRegion}
+        showsUserLocation
+        showsMyLocationButton={false}
+        onLongPress={handleMapLongPress}
+        userInterfaceStyle={isDark ? 'dark' : 'light'}
+      >
+        {locations.map((loc) => (
+          <React.Fragment key={loc.id}>
+            <LocationMarker
+              coordinate={loc.coordinates}
+              title={loc.name}
+              isSelected={false}
+              onPress={() =>
+                router.push({
+                  pathname: '/location/[id]',
+                  params: { id: loc.id },
+                })
+              }
             />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+            <RadiusCircle
+              center={loc.coordinates}
+              radius={loc.defaultRadius}
+              isActive={loc.isActive}
+            />
+          </React.Fragment>
+        ))}
+      </MapView>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+      <SearchBar onLocationSelected={handleLocationSearch} />
+
+      {/* Current location FAB */}
+      <TouchableOpacity
+        style={[styles.fab, styles.locationFab, isDark && styles.fabDark]}
+        onPress={goToCurrentLocation}
+      >
+        <Ionicons
+          name="navigate"
+          size={24}
+          color={isDark ? '#fff' : '#0a7ea4'}
+        />
+      </TouchableOpacity>
+
+      {/* Add location FAB */}
+      <TouchableOpacity
+        style={[styles.fab, styles.addFab]}
+        onPress={() => router.push('/location/add')}
+      >
+        <Ionicons name="add" size={28} color="#fff" />
+      </TouchableOpacity>
+
+      {/* Create alert FAB */}
+      <TouchableOpacity
+        style={[styles.fab, styles.alertFab]}
+        onPress={() => router.push('/alert/create')}
+      >
+        <Ionicons name="notifications-outline" size={24} color="#fff" />
+      </TouchableOpacity>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  container: {
+    flex: 1,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  map: {
+    flex: 1,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
+  fab: {
     position: 'absolute',
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+  },
+  fabDark: {
+    backgroundColor: '#2c2c2e',
+  },
+  locationFab: {
+    right: 16,
+    bottom: 220,
+    backgroundColor: '#fff',
+  },
+  addFab: {
+    right: 16,
+    bottom: 150,
+    backgroundColor: '#0a7ea4',
+  },
+  alertFab: {
+    right: 16,
+    bottom: 80,
+    backgroundColor: '#f59e0b',
   },
 });

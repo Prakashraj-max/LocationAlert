@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "30086582983",
+    "project_id": "location-alert-app-d44ab",
+    "storage_bucket": "location-alert-app-d44ab.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:30086582983:android:58bf7ccdb1e30fffc164e2",
+        "android_client_info": {
+          "package_name": "com.prakash.locationalert"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBWBRv58nPKa3r5XCMsrTe1kg7F3enwumo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
